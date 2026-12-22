@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="麻雀集計">
+<title>麻雀大会 集計</title>
+<style>
+:root{--bg:#f3f6f3;--card:#fff;--ink:#14211b;--felt:#11684a;--red:#b3261e;--line:#cbd8d0}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a15;--card:#18271f;--ink:#eef5f0;--felt:#2f9470;--red:#ff8a80;--line:#33473c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 -apple-system,sans-serif;padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom))}
+header{background:var(--felt);color:#fff;padding:10px 16px}
+h1{font-size:20px;margin:0}header small{font-size:13px}
+nav{display:flex;gap:4px;padding:8px;position:sticky;top:env(safe-area-inset-top);background:var(--bg)}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:46px}
+nav button{flex:1;padding:0;font-size:15px}
+.on,.main{background:var(--felt);color:#fff}
+main{padding:0 12px;max-width:600px;margin:auto}
+.row{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.row span{flex:1}
+.row input{width:8em;text-align:right}
+.row button{min-width:48px}
+textarea{width:100%;min-height:180px;padding:8px}
+.wide{width:100%;margin-top:12px}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{border-bottom:1px solid var(--line);padding:8px 3px;text-align:right;font-size:15px}
+td:nth-child(2),th:nth-child(2){text-align:left}
+.minus{color:var(--red)}
+</style></head><body>
+<header><h1>麻雀大会 集計</h1><small id="st">オフライン準備中…</small></header>
+<nav id="nav"></nav><main id="main"></main>
+<script>
+const KEY='mj-taikai', R=4;
+let data={p:[]}, tab=0, armed='';
+try{data=JSON.parse(localStorage.getItem(KEY))||data}catch(e){}
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('st').textContent='保存できません。プライベートブラウズを解除してください'}}
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>Math.round(n*10)/10;
+const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
+const total=p=>fmt(p.s.reduce((a,v)=>a+(num(v)||0),0));
+const cls=n=>n<0?'minus':'';
+function ranking(){
+  const a=[...data.p].sort((x,y)=>total(y)-total(x));
+  let rank=0;
+  return a.map((p,i)=>{if(!i||total(p)!==total(a[i-1]))rank=i+1;return{rank,p}});
+}
+function sum(){
+  const v=data.p.map(p=>num(p.s[tab-1])).filter(v=>v!==null);
+  $('sum').textContent=`入力済み ${v.length}/${data.p.length}人　合計 ${fmt(v.reduce((a,b)=>a+b,0))}`;
+}
+function draw(){
+  $('nav').innerHTML=['名前','1回','2回','3回','4回','順位'].map((t,i)=>`<button data-tab="${i}" class="${i===tab?'on':''}">${t}</button>`).join('');
+  const m=$('main');
+  if(tab===0){
+    m.innerHTML=`<p>名前を入力してください（1行に1人、まとめて入力できます）。</p><textarea id="names"></textarea><button class="main wide" data-act="add">参加者を追加</button><p>参加者 ${data.p.length}人</p>`
+    +data.p.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><button data-del="${i}">${armed==='d'+i?'本当に削除':'削除'}</button></div>`).join('')
+    +`<button class="wide" data-act="reset">${armed==='reset'?'もう一度押すと全部消えます':'次の大会のために全部消す'}</button>`;
+  }else if(tab<=R){
+    m.innerHTML=data.p.length?`<p id="sum"></p>`+data.p.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><button data-sign="${i}" aria-label="プラスとマイナスを切替">±</button><input inputmode="decimal" data-i="${i}" value="${esc(String(p.s[tab-1]??''))}" aria-label="${esc(p.n)}の点数"></div>`).join('')+`<button class="main wide" data-tab="${tab+1}">${tab<R?'次の回へ':'順位を見る'}</button>`:'<p>先に「名前」で参加者を追加してください。</p>';
+    if(data.p.length)sum();
+  }else{
+    const miss=data.p.some(p=>[0,1,2,3].some(k=>num(p.s[k])===null));
+    m.innerHTML=(miss?'<p class="minus">「－」は未入力です。順位は途中経過です。</p>':'')
+    +'<table><tr><th>順位</th><th>名前</th><th>1</th><th>2</th><th>3</th><th>4</th><th>合計</th></tr>'
+    +ranking().map(({rank,p})=>`<tr><td>${rank}</td><td>${esc(p.n)}</td>${[0,1,2,3].map(k=>{const v=num(p.s[k]);return`<td class="${cls(v)}">${v??'－'}</td>`}).join('')}<td class="${cls(total(p))}"><b>${total(p)}</b></td></tr>`).join('')
+    +'</table><button class="main wide" data-act="copy">順位表をコピー</button>';
+  }
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset, was=armed;armed='';
+  if(d.tab){tab=Number(d.tab);scrollTo(0,0)}
+  else if(d.sign){
+    const p=data.p[d.sign], v=String(p.s[tab-1]??'');
+    p.s[tab-1]=v.startsWith('-')?v.slice(1):'-'+v;save();
+    const inp=b.nextElementSibling;inp.value=p.s[tab-1];sum();return;
+  }
+  else if(d.del){
+    if(was==='d'+d.del){data.p.splice(d.del,1);save()}else armed='d'+d.del;
+  }
+  else if(d.act==='add'){
+    $('names').value.split(/[\n、,]/).map(s=>s.trim()).filter(Boolean).forEach(n=>{
+      if(!data.p.some(p=>p.n===n))data.p.push({n,s:[]});
+    });save();
+  }
+  else if(d.act==='reset'){
+    if(was==='reset'){data={p:[]};save()}else armed='reset';
+  }
+  else if(d.act==='copy'){
+    const t=ranking().map(({rank,p})=>`${rank}位\t${p.n}\t${total(p)}`).join('\n');
+    navigator.clipboard.writeText(t).then(()=>b.textContent='コピーしました',()=>b.textContent='コピーできませんでした');return;
+  }
+  draw();
+});
+document.addEventListener('input',e=>{
+  const i=e.target.dataset.i;if(i===undefined)return;
+  data.p[i].s[tab-1]=e.target.value.normalize('NFKC').replace(/[−ー]/g,'-').replace(/,/g,'').trim();
+  save();sum();
+});
+draw();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)
+  .then(()=>$('st').textContent='オフラインで使えます')
+  .catch(()=>$('st').textContent='オフライン準備ができていません');
+}
+</script></body></html>
